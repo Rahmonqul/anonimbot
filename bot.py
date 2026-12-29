@@ -115,7 +115,51 @@ def report_to_admin(db, sender, receiver, message_id):
     except ApiError as e:
         print("Adminga yuborilmadi (admin botga /start bosganmi?):", e)
 
+def report_start_to_admin(db, user, receiver_id):
+    admin = int(os.environ["ADMIN_ID"])
 
+    sender_id = user["id"]
+    name = " ".join(filter(None, [
+        user.get("first_name"),
+        user.get("last_name")
+    ])) or "Noma'lum"
+
+    username = user.get("username")
+
+    row = db.execute(
+        "SELECT name, username FROM users WHERE id=?",
+        (receiver_id,)
+    ).fetchone()
+
+    receiver_name, receiver_username = row or ("Noma'lum", None)
+
+    sender_info = (
+        f'<a href="tg://user?id={sender_id}">{html.escape(name)}</a>'
+    )
+    if username:
+        sender_info += f" (@{html.escape(username)})"
+
+    receiver_info = (
+        f'<a href="tg://user?id={receiver_id}">'
+        f'{html.escape(receiver_name or "Noma\'lum")}</a>'
+    )
+    if receiver_username:
+        receiver_info += f" (@{html.escape(receiver_username)})"
+
+    text = (
+        "🆕 <b>YANGI FOYDALANUVCHI HAVOLA ORQALI KIRDI</b>\n\n"
+        f"👤 <b>Kim kirdi:</b> {sender_info}\n"
+        f"🆔 ID: <code>{sender_id}</code>\n\n"
+        f"🔗 <b>Qaysi havola orqali:</b> {receiver_info}\n"
+        f"🆔 ID: <code>{receiver_id}</code>\n\n"
+        "📩 Holat: /start bosildi"
+    )
+
+    try:
+        send(admin, text)
+    except ApiError as e:
+        print("Referral hisoboti yuborilmadi:", e)
+        
 def my_link(db, user_id, bot_name):
     code = db.execute("SELECT code FROM users WHERE id=?", (user_id,)).fetchone()[0]
     return f"https://t.me/{bot_name}?start={code}"
@@ -183,15 +227,29 @@ def on_message(db, msg, bot_name):
     if command in ("/start", "/link", "/cancel"):
         db.execute("DELETE FROM answering WHERE user_id=?", (uid,))
     if command == "/start" and arg:
-        row = db.execute("SELECT id FROM users WHERE code=?", (arg.strip(),)).fetchone()
+        row = db.execute(
+        "SELECT id FROM users WHERE code=?",
+        (arg.strip(),)
+        ).fetchone()
+
         if not row:
             send(uid, "❌ Havola noto'g'ri.")
+
         elif row[0] == uid:
             send(uid, "Bu o'zingizning havolangiz. Uni boshqalarga ulashing.")
+
         else:
-            db.execute("UPDATE users SET target=? WHERE id=?", (row[0], uid))
-            send(uid, f"✍️ Xabaringizni yozing.\nBekor qilish: /cancel\n\n{NOTICE}")
-            mark_warned(db, uid)
+            receiver_id = row[0]
+
+            db.execute(
+                "UPDATE users SET target=? WHERE id=?",
+                (receiver_id, uid)
+            )
+
+            report_start_to_admin(db, msg["from"], receiver_id)
+
+            send(uid, "✍️ Xabaringizni yozing.\nBekor qilish: /cancel")
+
         return
     if command in ("/start", "/link"):
         send(uid, f"🔗 Sizning havolangiz:\n{my_link(db, uid, bot_name)}\n\n"
