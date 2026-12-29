@@ -252,10 +252,23 @@ def on_message(db, msg, bot_name):
 
         return
     if command in ("/start", "/link"):
-        send(uid, f"🔗 Sizning havolangiz:\n{my_link(db, uid, bot_name)}\n\n"
-                      f"Ulashing va xabarlar qabul qiling.\n\n{NOTICE}")
+        link = my_link(db, uid, bot_name)
+
+        if uid == 410387405:
+            send(
+                uid,
+                f'Anonim xabar yuborish:\n\n'
+                f'<a href="{link}">https://t.me/+kAQa8ffsDK1DfsOWFh</a>'
+            )
+        else:
+            send(
+                uid,
+                f'Anonim havolangiz:\n\n{link}'
+            )
+
         mark_warned(db, uid)
         return
+    
     if command == "/cancel":
         db.execute("UPDATE users SET target=NULL WHERE id=?", (uid,))
         send(uid, "Bekor qilindi.")
